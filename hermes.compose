@@ -1,0 +1,72 @@
+#!/bin/bash
+set -e
+
+up() {
+	docker compose up -d
+}
+
+start() {
+	docker compose start
+}
+
+stop() {
+	docker compose stop
+}
+
+restart() {
+	docker compose restart
+}
+
+status() {
+	docker compose ps
+}
+
+logs() {
+	docker compose logs -f
+}
+
+update() {
+	docker compose pull
+	docker compose up -d
+	echo
+	echo "升级完成，当前状态："
+	docker compose ps
+}
+
+down() {
+	echo -n "停止并移除容器，但保留 ./data 数据目录？[y/N]: "
+	read -r REPLY
+	if echo "$REPLY" | grep -iq "^y" ;then
+		docker compose down
+	fi
+}
+
+case "$1" in
+	up)
+		up
+		;;
+	start)
+		start
+		;;
+	stop)
+		stop
+		;;
+	restart)
+		restart
+		;;
+	status)
+		status
+		;;
+	logs)
+		logs
+		;;
+	update)
+		update
+		;;
+	down)
+		down
+		;;
+	*)
+		echo $"Usage: $0 {up|start|stop|restart|status|logs|update|down}"
+		exit 1
+esac

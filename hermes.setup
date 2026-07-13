@@ -1,0 +1,14 @@
+#!/bin/bash
+set -e
+
+if [ ! -f .env ]; then
+	cp dot.env.example .env
+	echo
+	echo "已生成 .env，请至少修改 Dashboard 用户名/口令后重新运行本脚本。"
+	echo "（API Key 将通过容器内的 setup 向导配置，无需在此处填写）"
+	echo
+	exit 0
+fi
+
+docker compose pull
+docker compose run --rm hermes setup "$@"
