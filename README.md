@@ -61,24 +61,25 @@ cp dot.env.example .env
 |------|------|
 | 修改 Provider / API Key | `./hermes.setup` 重跑向导（可保留或覆盖已有配置） |
 | 改其他高级配置（model、温度等） | `./hermes bash` 进入容器，执行 `hermes config` 交互式编辑 |
-| 修改 Dashboard 用户名/口令 / SECRET | 编辑 `.env` → `./hermes.compose restart` |
-| 改 `TZ` | 编辑 `.env` → `./hermes.compose restart` |
+| 修改 Dashboard 用户名/口令 / SECRET | 编辑 `.env` → `./hermes.compose up -d` 重建 |
+| 改 `TZ` | 编辑 `.env` → `./hermes.compose up -d` 重建 |
 | 启用 / 修改 API Server（`API_SERVER_*`） | 编辑 `.env` 与 `docker-compose.yml`（取消 8642 端口注释）→ `./hermes.compose up -d` 重建 |
 | 改 `HERMES_UID` / `HERMES_GID` | 编辑 `.env` → `./hermes.compose up -d` 重建（让镜像 `stage2-hook` 跑 `chown`） |
 | 升级镜像版本（`HERMES_IMAGE` / `HERMES_IMAGE_TAG`） | 编辑 `.env` → `./hermes.compose update` |
 | 修改容器端口 / 资源限制 | 编辑 `docker-compose.yml` → `./hermes.compose up -d` 重建 |
 | 修改 `hermes.postinst` 行为 | 编辑 `./data/post-install.sh` → `./hermes.compose postinst` 立即重跑 |
 
-### 什么时候需要 `restart`，什么时候需要重建？
+### 什么时候需要重建？
 
-修改 `.env` 后**是否**能只 `./hermes.compose restart` 生效，取决于变量属于哪一类：
+修改 `.env` 后基本上**都必须** `./hermes.compose up -d`（带 `--force-recreate`，等价于 recreate 子命令）才会生效——`docker compose restart` 只会重启进程，**不会**重新读取 `.env`，因为环境变量是容器创建时注入的，启动后是静态缓存。
 
-- **进程级环境变量**（`HERMES_DASHBOARD`、`HERMES_DASHBOARD_BASIC_AUTH_*`、`TZ`、`HERMES_DASHBOARD_HOST` 等）：`restart` 重 exec 镜像入口时会重新读取，✅ 只 restart 就够。
-- **镜像层相关**（`HERMES_IMAGE`、`HERMES_IMAGE_TAG`）：`restart` 不会换镜像，必须 `./hermes.compose update` 或 `./hermes.compose up -d` 才会 `pull` + 重建。
-- **运行时 UID/GID**（`HERMES_UID`、`HERMES_GID`）：`restart` 不会触发 `chown`，必须 `./hermes.compose up -d` 让镜像 `stage2-hook` 在新容器启动时跑一次迁移。
-- **端口映射 / 资源限制**（`docker-compose.yml` 里的 `ports`、`mem_limit`、`cpus`）：`restart` 不会改这些，必须 `./hermes.compose up -d` 重建。
+例外：
 
-简记：**只 restart 适用于"改了环境变量但没改镜像 / 没改端口 / 没改 UID/GID"**。其他改动一律 `./hermes.compose up -d`（会顺便跑一次 `postinst`）。
+- 改了镜像（`HERMES_IMAGE` / `HERMES_IMAGE_TAG`）：用 `./hermes.compose update`，会先 `pull` 再 `up -d`，顺带 `postinst`。
+- 改了 `docker-compose.yml` 里的端口或资源限制：必须 `./hermes.compose up -d`（重建）。
+- 改了 UID/GID：必须 `./hermes.compose up -d`（让 stage2-hook 重新跑 `chown`）。
+
+简记：改 `.env` 一律 `./hermes.compose up -d`，唯一例外是镜像版本改用 `./hermes.compose update`。
 
 ## Dashboard 访问方式
 
