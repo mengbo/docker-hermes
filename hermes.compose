@@ -18,6 +18,11 @@ inject_host_uid_gid() {
 	echo "已透传宿主 UID/GID：HERMES_UID=${HERMES_UID} HERMES_GID=${HERMES_GID}"
 }
 
+setup() {
+	inject_host_uid_gid
+	docker compose run --rm hermes setup "$@"
+}
+
 up() {
 	inject_host_uid_gid
 	docker compose up -d
@@ -60,6 +65,9 @@ down() {
 }
 
 case "$1" in
+	setup)
+		setup
+		;;
 	up)
 		up
 		;;
@@ -85,6 +93,6 @@ case "$1" in
 		down
 		;;
 	*)
-		echo $"Usage: $0 {up|start|stop|restart|status|logs|update|down}"
+		echo $"Usage: $0 {setup|up|start|stop|restart|status|logs|update|down}"
 		exit 1
 esac

@@ -60,7 +60,7 @@
 | `.gitignore` | 少改 | 新增需要忽略的产物类型时 |
 | `hermes` | 少改 | 单行 `docker exec` 包装 |
 | `hermes.compose` | 改 | 增删子命令时 |
-| `hermes.setup` | 少改 | 透传官方 `hermes setup` 向导 |
+| `hermes.setup` | 少改 | 透传官方 `hermes setup` 向导；实际通过 `hermes.compose setup` 运行以复用 UID 透传 |
 | `README.md` | 改 | 文档同步；保持与 `docker-compose.yml` 注释一致 |
 | `AGENTS.md` | 改 | 架构或约定变更时 |
 

@@ -11,4 +11,4 @@ if [ ! -f .env ]; then
 fi
 
 docker compose pull
-docker compose run --rm hermes setup "$@"
+exec ./hermes.compose setup "$@"
