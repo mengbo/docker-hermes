@@ -37,6 +37,12 @@
 - 启用需用户手动解开 `.env` 与 `docker-compose.yml` 中的注释
 - 不要主动"为了方便"默认开启，文档明确警告公网暴露风险
 
+### 数据目录所有权
+- 镜像内 `hermes` 用户默认 UID 10000，所以 `./data` 默认属主是 `10000:10000`
+- **不要**在 `docker-compose.yml` 加 `user:` 字段去指定 UID——镜像 PID 1 是 s6 `/init`，必须以 root 启动才能跑 `usermod` + `chown -R /opt/data`
+- 用户 UID/GID 的重映射走官方 `HERMES_UID` / `HERMES_GID` 环境变量，由 `hermes.compose` 的 `up` 子命令在调用 `docker compose` 前从 `id -u` / `id -g` 透传
+- `update` 子命令内部也调用 `docker compose up -d`，但**不走** `up()` 函数，避免对已 chown 的目录再迁移
+
 ### Shell 脚本风格
 - `hermes`、`hermes.compose`、`hermes.setup` 三个脚本遵循 `docker-mysql` 风格：
   - 顶部 `#!/bin/bash`（`hermes` 用 `#!/bin/sh`）

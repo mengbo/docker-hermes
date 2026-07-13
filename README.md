@@ -150,17 +150,26 @@ HERMES_IMAGE=<你的镜像名>
 
 ### 权限错误
 
-数据目录权限问题：
+镜像内 `hermes` 用户默认 UID 是 **10000**，所以容器第一次启动后 `./data` 下所有文件/目录的属主都是 `10000:10000`。如果你想用自己的账户访问这些文件（例如直接用编辑器改 `./data` 下的配置、备份时不带 `sudo`），有三种方式：
 
-```bash
-chmod -R 755 ./data
-```
+1. **推荐：直接用 `./hermes.compose up -d`**。脚本会在 `up` 子命令里自动把宿主当前的 `id -u` / `id -g` 透传给容器，镜像的 stage2-hook 会同步 `usermod` + `chown -R ./data`。
 
-或在 `docker-compose.yml` 中指定运行用户：
+2. **手动指定**：编辑 `.env`，取消以下注释并填入你的 UID/GID（`id -u` / `id -g`）：
 
-```yaml
-user: "1000:1000"
-```
+   ```env
+   HERMES_UID=1000
+   HERMES_GID=1000
+   ```
+
+   然后 `./hermes.compose up -d`（重建容器才会生效）。
+
+3. **临时绕过**（不推荐，可能后续会反复触发权限问题）：
+
+   ```bash
+   chmod -R 755 ./data
+   ```
+
+⚠️ 第一次切换 UID 时，stage2-hook 会把 `./data` 下的所有内容 `chown` 到新 UID/GID——这是一次性迁移，再次启动会自动跳过。**切记**：`chown` 不可逆，要长期锁定某个 UID，不要来回改。
 
 ### 端口冲突
 
