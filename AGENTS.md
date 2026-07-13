@@ -63,6 +63,8 @@
 | `hermes` | 少改 | 单行 `docker exec` 包装 |
 | `hermes.compose` | 改 | 增删子命令时 |
 | `hermes.setup` | 少改 | 透传官方 `hermes setup` 向导；实际通过 `hermes.compose setup` 运行以复用 UID 透传 |
+| `hermes.postinst` | 少改 | 升级/重建后自动执行的容器内脚本封装；首跑时从 `scripts/post-install.sh` 复制 |
+| `scripts/post-install.sh` | 改 | 默认示例脚本；用户首次跑时会被复制到 `./data/post-install.sh`，之后改 `./data` 那份 |
 | `README.md` | 改 | 文档同步；保持与 `docker-compose.yml` 注释一致 |
 | `AGENTS.md` | 改 | 架构或约定变更时 |
 
@@ -118,6 +120,7 @@
 |------|----------|
 | 添加新环境变量 | `dot.env.example`、`docker-compose.yml`（如有默认值）、`README.md` |
 | 添加新 compose 子命令 | `hermes.compose`、`README.md` 命令表 |
+| 调整升级后安装逻辑 | `scripts/post-install.sh`、`README.md` 相关章节 |
 | 调整资源限制默认值 | `docker-compose.yml`、`README.md` 相关章节 |
 | 切换默认镜像源 | `dot.env.example`、`README.md` 前置章节 |
 | 升级官方镜像相关注意事项 | `README.md` 升级章节、`AGENTS.md` 约束 |

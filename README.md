@@ -42,6 +42,7 @@ cp dot.env.example .env
 | `./hermes.compose status` | 查看容器状态 |
 | `./hermes.compose logs` | 查看日志（`-f` 持续跟踪） |
 | `./hermes.compose update` | 拉取新镜像并重建容器 |
+| `./hermes.compose postinst` | 手动运行 `./data/post-install.sh`（容器内 root） |
 | `./hermes.compose down` | 停止并移除容器（保留数据） |
 
 进入容器执行命令：
@@ -84,6 +85,26 @@ cp dot.env.example .env
 ```
 
 ⚠️ 升级会导致数十秒服务中断（容器销毁→重建），生产环境请在维护窗口执行。
+
+## 自定义初始化脚本（升级后自动装软件）
+
+每次 `./hermes.compose up -d` 或 `./hermes.compose update` 完成后，会自动执行 `./data/post-install.sh`（容器内 `/opt/data/post-install.sh`，以 root 身份运行）。在脚本里加 `apt-get install`、`pip install`、`npm i -g` 等，升级/重建后就会自动重装。
+
+首次运行时，仓库内的 `scripts/post-install.sh` 会被复制到 `./data/post-install.sh`，之后请直接编辑 `./data/post-install.sh`，改动随持久卷保留。
+
+需要 root 的常用模式：
+
+```bash
+command -v jq >/dev/null 2>&1 || apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*
+```
+
+`command -v xxx || ...` 写法保证幂等：已装的包不会再装。未装的应用也可以手动触发：
+
+```bash
+./hermes.compose postinst
+```
+
+若想恢复默认脚本：`cp scripts/post-install.sh ./data/post-install.sh`。
 
 ## 清理
 
