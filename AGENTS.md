@@ -8,7 +8,7 @@
 
 - `docker-compose.yml`：容器编排（gateway 模式 + 可选 Dashboard）
 - `dot.env.example`：配置模板（镜像源、Dashboard 鉴权、API Server）
-- 三个 shell 脚本：操作 `docker compose` 与容器的友好封装
+- 三个 shell 脚本 + 一个 postinst 封装：操作 `docker compose` 与容器的友好封装
 - `./data`：通过卷挂载持久化 Hermes 运行时数据（`/opt/data`）
 
 设计灵感来自 [mengbo/docker-mysql](https://github.com/mengbo/docker-mysql)，结构与风格刻意保持一致。
@@ -46,7 +46,7 @@
 - `update` 子命令内部也调用 `docker compose up -d`，但**不走** `up()` 函数，避免对已 chown 的目录再迁移
 
 ### Shell 脚本风格
-- `hermes`、`hermes.compose`、`hermes.setup` 三个脚本遵循 `docker-mysql` 风格：
+- `hermes`、`hermes.compose`、`hermes.setup`、`hermes.postinst` 四个脚本遵循 `docker-mysql` 风格：
   - 顶部 `#!/bin/bash`（`hermes` 用 `#!/bin/sh`）
   - `case "$1" in` 分发子命令
   - 默认子命令 + 用法提示
@@ -83,12 +83,14 @@
    ```bash
    bash -n hermes.compose
    bash -n hermes.setup
+   bash -n hermes.postinst
+   bash -n scripts/post-install.sh
    sh -n hermes
    ```
 
 3. **脚本可执行权限**：
    ```bash
-   ls -l hermes hermes.compose hermes.setup
+   ls -l hermes hermes.compose hermes.setup hermes.postinst scripts/post-install.sh
    # 期望看到 -rwxr-xr-x
    ```
 
