@@ -1,0 +1,24 @@
+#!/bin/bash
+set -e
+
+SCRIPT_SRC="$(dirname "$0")/scripts/post-install.sh"
+SCRIPT_DST="./data/post-install.sh"
+
+if [ ! -f "$SCRIPT_DST" ]; then
+	if [ ! -f "$SCRIPT_SRC" ]; then
+		echo "错误：默认脚本 $SCRIPT_SRC 不存在，请确认仓库完整。"
+		exit 1
+	fi
+	mkdir -p ./data
+	cp "$SCRIPT_SRC" "$SCRIPT_DST"
+	chmod +x "$SCRIPT_DST"
+	echo "已生成 $SCRIPT_DST（来自 scripts/post-install.sh）"
+	echo
+fi
+
+if ! docker compose ps --status running --services 2>/dev/null | grep -qx hermes; then
+	echo "容器未运行，请先执行 ./hermes.compose up -d 后再跑本脚本。"
+	exit 0
+fi
+
+docker exec -u root hermes bash /opt/data/post-install.sh
