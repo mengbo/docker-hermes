@@ -5,8 +5,13 @@ setup() {
 	docker compose run --rm hermes setup "$@"
 }
 
+postinst() {
+	./hermes.postinst
+}
+
 up() {
 	docker compose up -d
+	postinst
 }
 
 start() {
@@ -32,6 +37,7 @@ logs() {
 update() {
 	docker compose pull
 	docker compose up -d
+	postinst
 	echo
 	echo "升级完成，当前状态："
 	docker compose ps
@@ -70,10 +76,13 @@ case "$1" in
 	update)
 		update
 		;;
+	postinst)
+		postinst
+		;;
 	down)
 		down
 		;;
 	*)
-		echo $"Usage: $0 {setup|up|start|stop|restart|status|logs|update|down}"
+		echo $"Usage: $0 {setup|up|start|stop|restart|status|logs|update|postinst|down}"
 		exit 1
 esac
