@@ -1,30 +1,11 @@
 #!/bin/bash
 set -e
 
-inject_host_uid_gid() {
-	if [ -f .env ] && grep -qE '^HERMES_UID=' .env && grep -qE '^HERMES_GID=' .env; then
-		return
-	fi
-	if ! command -v id >/dev/null 2>&1; then
-		echo "警告：未找到 id 命令，跳过宿主 UID/GID 透传" >&2
-		return
-	fi
-	if [ ! -f .env ]; then
-		echo "警告：未找到 .env（请先 cp dot.env.example .env），跳过宿主 UID/GID 透传" >&2
-		return
-	fi
-	export HERMES_UID=$(id -u)
-	export HERMES_GID=$(id -g)
-	echo "已透传宿主 UID/GID：HERMES_UID=${HERMES_UID} HERMES_GID=${HERMES_GID}"
-}
-
 setup() {
-	inject_host_uid_gid
 	docker compose run --rm hermes setup "$@"
 }
 
 up() {
-	inject_host_uid_gid
 	docker compose up -d
 }
 
