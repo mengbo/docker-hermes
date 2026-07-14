@@ -2,28 +2,54 @@
 
 本文件为 AI 编码助手（opencode、Claude Code、Cursor 等）提供项目背景与协作约定。人类用户请阅读 [README.md](./README.md)。
 
+## 文档职责分工（AI 必读）
+
+- **README.md = 用户操作手册**（见其章节顺序）。**AI 改业务逻辑/约定前先 `grep` README.md**，避免与用户文档不一致。
+- **AGENTS.md = AI 协作约定**（本文件）：架构约束、红黑榜、`.env` 保护、验证清单、常见任务索引。**与 README 重复的内容不写这里**。
+- **遇到不确定的领域**，先 `grep` README.md 与本文件交叉印证；两文件冲突时 README 优先（它是用户面对的），但 AGENTS.md 要立刻同步修订。
+
+## `.env` 处理规则（高频踩坑）
+
+**核心原则：** `.env` 是用户私有，AI 助手**永远不要主动写它**——但**字段集要尽量与 `dot.env.example` 保持同步**。
+
+**绝不可做的破坏性操作：**
+- `cp dot.env.example .env` 覆盖已有 `.env`（`.env` 一旦存在就是用户私有配置，任何覆盖都是数据丢失）
+- `rm -f .env`（即便只是"清理测试文件"）
+- README / AGENTS.md / 帮助脚本里**禁止**写"先 `rm .env` 再 `cp dot.env.example .env`"这种破坏性建议
+
+**验证/调试流程：**
+1. 跑任何 compose 命令（`config` / `up -d` / `up`）**前先 `test -f .env`**
+2. `.env` 不存在 → **退出**，提示用户 `cp dot.env.example .env`，**不要**自动生成
+3. `.env` 存在 → 正常使用，不要再覆盖
+
+**改 `dot.env.example` 时的 `.env` 同步规则（先 `diff dot.env.example .env || true` 看影响）：**
+
+| 场景 | 处理 |
+|------|------|
+| `dot.env.example` 新增键，`.env` 没有 | **不要**自动追加；把新键列给用户，让用户决定是否填 |
+| `dot.env.example` 删除键 | 从 `.env` 中同步删除对应行（含注释行），保持字段集一致 |
+| `dot.env.example` 改值/改名 | 列给用户，**不**自动改 `.env` |
+| 敏感字段（`HERMES_DASHBOARD_BASIC_AUTH_*` / `API_SERVER_KEY` 等） | `.env` 当前值是用户真实配置，**绝对不要动**；只有用户**明确**说"换 SECRET/换 key"时才用 `openssl rand -hex 32` 或用户提供的新值 |
+
+## 提交约定
+
+- 提交信息中文，遵循 `type: 简短描述` 格式
+- 常见 type：`feat` / `fix` / `docs` / `refactor` / `chore`
+- 一次提交只做一件事
+- **禁止**提交 `.env` 或 `./data/` 下任何文件——`.gitignore` 已包含，AI 助手在 `git add` 前应再 `git status` 检查
+
 ## 项目概述
 
 `docker-hermes` 是 [nousresearch/hermes-agent](https://hub.docker.com/r/nousresearch/hermes-agent) 官方镜像的本地 Docker 部署壳子。它**不打包 Hermes 应用本身**，只提供：
 
 - `docker-compose.yml`：容器编排（gateway 模式 + 可选 Dashboard）
 - `dot.env.example`：配置模板（镜像源、Dashboard 鉴权、API Server）
-- 三个 shell 脚本 + 一个 postinst 封装：操作 `docker compose` 与容器的友好封装
+- 四个 shell 脚本：`hermes` / `hermes.compose` / `hermes.setup` / `hermes.postinst`，封装 `docker compose` 与容器操作
 - `./data`：通过卷挂载持久化 Hermes 运行时数据（`/opt/data`）
 
 设计灵感来自 [mengbo/docker-mysql](https://github.com/mengbo/docker-mysql)，结构与风格刻意保持一致。
 
 ## 关键约束
-
-### 镜像源
-- 默认使用 DaoCloud 加速器：`m.daocloud.io/docker.io/nousresearch/hermes-agent:latest`
-- 通过 `.env` 中 `HERMES_IMAGE` 与 `HERMES_IMAGE_TAG` 覆盖
-- **不要**在 `docker-compose.yml` 中硬编码镜像地址，必须用变量
-
-### 数据持久化
-- 唯一数据卷：`./data:/opt/data`（容器内 `/opt/data` 由官方镜像固定）
-- `./data` 已在 `.gitignore` 中，**永远不要**提交任何子目录内容
-- 用户级 Hermes 配置（API Key、profile、记忆、session）由 `./hermes.setup` 在容器内写入 `./data/.env`
 
 ### Dashboard 鉴权
 - 官方硬性要求：非 loopback 绑定 + 无 `DashboardAuthProvider` = 启动失败
@@ -31,22 +57,43 @@
   - `HERMES_DASHBOARD_BASIC_AUTH_USERNAME`
   - `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD`
   - `HERMES_DASHBOARD_BASIC_AUTH_SECRET`
+- **`HERMES_DASHBOARD_BASIC_AUTH_SECRET` 等高敏感值不允许在 `dot.env.example` 留可运行的默认值**——要么注释掉让 Docker 走 fallback 启动失败（fail-closed），要么改 `.env` 时**必须** `openssl rand -hex 32` 重写。占位串（如 `change-me-...`）等同于空口令，**不得**保留
 
 ### API Server 默认关闭
 - `8642` 端口默认**不**在 `docker-compose.yml` 中暴露
 - 启用需用户手动解开 `.env` 与 `docker-compose.yml` 中的注释
 - 不要主动"为了方便"默认开启，文档明确警告公网暴露风险
 
+### 共享网络 `hermes-net`
+- `docker-compose.yml` 顶层声明 `networks: hermes-net: { name: hermes-net, driver: bridge }`，**本项目启动时自动创建**
+- `name: hermes-net` 是关键字段——锁定全局裸名，让其他 docker-compose 项目能直接 `external: true` 引用并加入；**不要**改名为项目前缀式（`<project>_hermes-net`）
+- `hermes` service 段 `networks: - hermes-net` 必须保留，否则容器不会加入该网络
+- 不要再额外加 `external: true` / `external: false`——本项目是创建方
+- **生命周期由 `hermes.compose` 维护**：
+  - `up()` / `update()` / `start()` / `stop()` / `restart()` 均不删网络
+  - `down()` 内部走 `docker compose stop` + `docker compose rm -f`，**不**调用 `docker compose down`，避免删除 `hermes-net` 导致其他 sidecar 项目断连
+  - **不要**把 `down()` 改回 `docker compose down`——后者会按 Compose 默认行为删除项目级网络
+- **手动调用 `docker compose down` 会破坏 `hermes-net`**：如需手工停容器，请直接用 `./hermes.compose down` 或分步 `docker compose stop` + `docker compose rm -f`
+- 真正想清理网络时由用户自行 `docker network rm hermes-net`（需先断开所有 sidecar）
+
 ### 数据目录所有权
 - 镜像内 `hermes` 用户默认 UID 10000
 - **`docker-compose.yml` 的 `environment:` 段固定注入 `HERMES_UID=${HERMES_UID:-1000}` / `HERMES_GID=${HERMES_GID:-1000}`**——这是必要的，原因是 `docker compose up -d` 不透传宿主 shell 环境且不支持 `-e` flag
 - 默认 1000:1000；用户在 `.env` 覆盖即可
 - **不要**在 `docker-compose.yml` 加 `user:` 字段去指定 UID——镜像 PID 1 是 s6 `/init`，必须以 root 启动才能跑 `usermod` + `chown -R /opt/data`
-- `hermes.compose` 的 `setup()` 子命令额外用 `docker compose run --rm -e HERMES_UID=... -e HERMES_GID=...` 显式注入（`run` 子命令也不透传宿主环境，但支持 `-e`）
-- `update` 子命令内部也调用 `docker compose up -d`，但**不走** `up()` 函数，避免对已 chown 的目录再迁移
+
+### 数据持久化
+- 唯一数据卷：`./data:/opt/data`（容器内 `/opt/data` 由官方镜像固定）
+- `./data` 已在 `.gitignore` 中，**永远不要**提交任何子目录内容
+- 用户级 Hermes 配置（API Key、profile、记忆、session）由 `./hermes.setup` 在容器内写入 `./data/.env`
+
+### 镜像源
+- 默认使用 DaoCloud 加速器：`m.daocloud.io/docker.io/nousresearch/hermes-agent:latest`
+- 通过 `.env` 中 `HERMES_IMAGE` 与 `HERMES_IMAGE_TAG` 覆盖
+- **不要**在 `docker-compose.yml` 中硬编码镜像地址，必须用变量
 
 ### Shell 脚本风格
-- `hermes`、`hermes.compose`、`hermes.setup`、`hermes.postinst` 四个脚本遵循 `docker-mysql` 风格：
+- `hermes` / `hermes.compose` / `hermes.setup` / `hermes.postinst` 四个脚本遵循 `docker-mysql` 风格：
   - 顶部 `#!/bin/bash`（`hermes` 用 `#!/bin/sh`）
   - `case "$1" in` 分发子命令
   - 默认子命令 + 用法提示
@@ -62,7 +109,7 @@
 | `.gitignore` | 少改 | 新增需要忽略的产物类型时 |
 | `hermes` | 少改 | 单行 `docker exec` 包装 |
 | `hermes.compose` | 改 | 增删子命令时 |
-| `hermes.setup` | 少改 | 透传官方 `hermes setup` 向导；实际通过 `hermes.compose setup` 运行以复用 UID 透传 |
+| `hermes.setup` | 少改 | 透传官方 `hermes setup` 向导 |
 | `hermes.postinst` | 少改 | 升级/重建后自动执行的容器内脚本封装；首跑时从 `scripts/post-install.sh` 复制 |
 | `scripts/post-install.sh` | 改 | 默认示例脚本；用户首次跑时会被复制到 `./data/post-install.sh`，之后改 `./data` 那份 |
 | `README.md` | 改 | 文档同步；保持与 `docker-compose.yml` 注释一致 |
@@ -70,37 +117,27 @@
 
 ## 验证清单
 
-修改后必须验证：
+修改后必须验证（操作细节详见 README.md）：
 
-1. **Compose 语法**：
+1. **`.env` 存在性预检**：`test -f .env`，缺失则退出提示用户 `cp dot.env.example .env`
+2. **Compose 语法**（改了 compose 时）：`docker compose config` 无报错
+3. **脚本语法**（改了 shell 时）：
    ```bash
-   cp dot.env.example .env
-   docker compose config
-   ```
-   必须无报错且输出预期的服务定义。
-
-2. **脚本语法**（如有修改）：
-   ```bash
-   bash -n hermes.compose
-   bash -n hermes.setup
-   bash -n hermes.postinst
-   bash -n scripts/post-install.sh
+   bash -n hermes.compose hermes.setup hermes.postinst scripts/post-install.sh
    sh -n hermes
    ```
-
-3. **脚本可执行权限**：
+4. **脚本可执行权限**：
    ```bash
    ls -l hermes hermes.compose hermes.setup hermes.postinst scripts/post-install.sh
    # 期望看到 -rwxr-xr-x
    ```
-
-4. **可选：实际拉起测试**（用户有 Docker 环境时）：
+5. **可选：实际拉起**（用户有 Docker 环境时）：
    ```bash
    ./hermes.compose up -d
-   ./hermes.compose status
    ./hermes.compose logs --tail 20
    ./hermes.compose down
    ```
+   验证完成后**不**主动清理 `.env`（除非用户明确要求）。
 
 ## 不做的事
 
@@ -109,12 +146,6 @@
 - **不**添加 issue / PR 模板（个人小项目）
 - **不**引入新依赖（如 `make`、Python 脚本等），保持"裸 shell + docker compose"最小化
 - **不**在 `docker-compose.yml` 中使用过时的 `version: '3'` 字段（Compose v2 已废弃）
-
-## 提交约定
-
-- 提交信息中文，遵循 `type: 简短描述` 格式
-- 常见 type：`feat` / `fix` / `docs` / `refactor` / `chore`
-- 一次提交只做一件事
 
 ## 常见修改任务
 
@@ -126,3 +157,5 @@
 | 调整资源限制默认值 | `docker-compose.yml`、`README.md` 相关章节 |
 | 切换默认镜像源 | `dot.env.example`、`README.md` 前置章节 |
 | 升级官方镜像相关注意事项 | `README.md` 升级章节、`AGENTS.md` 约束 |
+| 让 hermes 接入其他 sidecar 服务 | `docker-compose.yml`（`networks:` 段）、`README.md` |
+| 改 post-install 默认实现 | `scripts/post-install.sh`（**新**默认仅从此改）；已有 `./data/post-install.sh` 由用户自管，**不要**覆盖 |
