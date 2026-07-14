@@ -44,10 +44,11 @@ update() {
 }
 
 down() {
-	echo -n "停止并移除容器，但保留 ./data 数据目录？[y/N]: "
+	echo -n "停止并移除容器，但保留 ./data 数据目录与 hermes-net 网络？[y/N]: "
 	read -r REPLY
 	if echo "$REPLY" | grep -iq "^y" ;then
-		docker compose down
+		docker compose stop
+		docker compose rm -f
 	fi
 }
 
