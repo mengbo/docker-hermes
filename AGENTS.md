@@ -87,6 +87,14 @@
 - `./data` 已在 `.gitignore` 中，**永远不要**提交任何子目录内容
 - 用户级 Hermes 配置（API Key、profile、记忆、session）由 `./hermes.setup` 在容器内写入 `./data/.env`
 
+### 本地备份目录 `./backup`
+- `./backup/` 已在 `.gitignore` 中，**与 `./data/` 同样完全不上库**（仅本地磁盘独享）
+- 用途：手动快照 `./data/`，避免误操作后无法回滚
+- 命名约定：`./backup/data-<YYYYMMDD-HHMMSS>/`，时间戳用 `date +%Y%m%d-%H%M%S` 生成
+- 备份方式：`cp -r ./data ./backup/data-<时间戳>/`（无需脚本，简单透明）
+- **不要**写成自动化脚本——保持"裸 shell + docker compose"最小化风格
+- **不要**把备份目录里的内容同步到 git（已经被 gitignore 兜住，但 AI 在 `git add` 前应再 `git status` 确认）
+
 ### 镜像源
 - 默认使用 DaoCloud 加速器：`m.daocloud.io/docker.io/nousresearch/hermes-agent:latest`
 - 通过 `.env` 中 `HERMES_IMAGE` 与 `HERMES_IMAGE_TAG` 覆盖
