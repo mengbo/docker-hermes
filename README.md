@@ -145,6 +145,26 @@ USER hermes
 HERMES_IMAGE=<你的镜像名>
 ```
 
+## 可选：额外挂载卷（override 文件）
+
+如需把宿主目录（模型、知识库、笔记等）挂进容器，又**不想改动**项目自带的 `docker-compose.yml`，用 Compose 原生的 override 机制：在项目根放一个 `docker-compose.override.yml`，`docker compose` 会自动与主文件合并，`./hermes.compose` 所有子命令无需任何改动即生效。
+
+```yaml
+# docker-compose.override.yml（已加入 .gitignore，用户私有）
+services:
+  hermes:
+    volumes:
+      - /home/<user>/<目录>:<容器内路径>
+```
+
+> ⚠️ **路径必须写绝对值**：`docker compose` 读取 yml 时**不展开 `~`**，写 `~/...` 会变成项目根下字面量目录。要么写绝对路径，要么确保 `HOME` 等变量已通过启动 shell 传入。
+
+> ⚠️ **可写挂载的 UID/GID**：容器内 hermes 进程以 `HERMES_UID`:`HERMES_GID`（默认 `1000:1000`）运行。宿主目录属主须与之匹配才能写入；不匹配时在宿主执行 `sudo chown -R 1000:1000 <宿主目录>`，或改 `.env` 的 `HERMES_UID`/`HERMES_GID` 对齐宿主用户。
+
+> ℹ️ **备份边界**：override 挂载的目录不在 `./data` 下，`./backup` 的 `cp -r ./data` **不会**覆盖它。这类宿主目录通常有自己的同步策略（Obsidian Sync / git / 云盘），不纳入本项目备份。
+
+删除 `docker-compose.override.yml` 即可恢复纯净状态。
+
 ## hermes 接入其他 sidecar 服务
 
 本项目启动时会创建一个名为 **`hermes-net`** 的 bridge 网络（见 `docker-compose.yml` 顶层 `networks:` 段，`name:` 字段锁定全局裸名）。如果其他 docker-compose 项目（如本机 vLLM、Ollama 等推理服务）需要被 hermes 调用，把它们的 sidecar 容器通过 `external: true` 加入这个网络，hermes 就能用**容器名**直接访问：

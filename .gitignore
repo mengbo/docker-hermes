@@ -1,6 +1,7 @@
 /.env
 /data/
 /backup/
+/docker-compose.override.yml
 *.log
 .idea/
 .vscode/
