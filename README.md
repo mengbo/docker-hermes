@@ -89,13 +89,19 @@ docker exec -it -u root hermes bash        # root 用户（临时装包、排查
 
 首次运行时，仓库内的 `scripts/post-install.sh` 会被复制到 `./data/post-install.sh`，之后请直接编辑 `./data/post-install.sh`，改动随持久卷保留。
 
-需要 root 的常用模式：
+需要 root 的常用模式（批量安装，已装则跳过，只 `apt-get update` 一次）：
 
 ```bash
-command -v jq >/dev/null 2>&1 || apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*
+NEED_INSTALL=""
+for pkg in wget jq; do
+	command -v "$pkg" >/dev/null 2>&1 || NEED_INSTALL="$NEED_INSTALL $pkg"
+done
+if [ -n "$NEED_INSTALL" ]; then
+	apt-get update && apt-get install -y --no-install-recommends $NEED_INSTALL && rm -rf /var/lib/apt/lists/*
+fi
 ```
 
-`command -v xxx || ...` 写法保证幂等：已装的包不会再装。未装的应用也可以手动触发：
+> ⚠️ 包名与命令名不一致时要检查**命令名**而非包名（如 `httpie` 包提供的命令是 `http`），否则幂等失效、每次启动都会重跑 `apt-get update`。未装的应用也可以手动触发：
 
 ```bash
 ./hermes.compose postinst

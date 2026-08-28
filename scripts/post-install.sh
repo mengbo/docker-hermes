@@ -37,13 +37,25 @@ set -e
 # 	echo "[post-install] CA 证书已注册：${CERT_NAME}.crt"
 # fi
 
-# --- 示例 2：安装 wget（已装则跳过） ---
+# --- 示例 2：批量安装基础工具（已装则跳过，只 update 一次） ---
+# 循环收集所有缺失的包后一次安装，比逐包安装少跑多次 apt-get update。
+# ⚠️ 包名 ≠ 命令名时要检查「命令」而非「包名」，否则幂等失效——
+#    典型如 httpie 包提供的命令是 http。
 #
-# if ! command -v wget >/dev/null 2>&1; then
+# NEED_INSTALL=""
+# for pkg in wget telnet jq tmux; do
+# 	if ! command -v "$pkg" >/dev/null 2>&1; then
+# 		NEED_INSTALL="$NEED_INSTALL $pkg"
+# 	fi
+# done
+# # httpie 的命令名是 http，单独检查
+# command -v http >/dev/null 2>&1 || NEED_INSTALL="$NEED_INSTALL httpie"
+# if [ -n "$NEED_INSTALL" ]; then
 # 	apt-get update
-# 	apt-get install -y --no-install-recommends wget
+# 	# shellcheck disable=SC2086
+# 	apt-get install -y --no-install-recommends $NEED_INSTALL
 # 	rm -rf /var/lib/apt/lists/*
-# 	echo "[post-install] wget 已安装"
+# 	echo "[post-install] 已安装：$NEED_INSTALL"
 # fi
 
 # --- 在此粘贴/编写你自己的激活命令 ---
