@@ -81,6 +81,8 @@
 - **`docker-compose.yml` 的 `environment:` 段固定注入 `HERMES_UID=${HERMES_UID:-1000}` / `HERMES_GID=${HERMES_GID:-1000}`**——这是必要的，原因是 `docker compose up -d` 不透传宿主 shell 环境且不支持 `-e` flag
 - 默认 1000:1000；用户在 `.env` 覆盖即可
 - **不要**在 `docker-compose.yml` 加 `user:` 字段去指定 UID——镜像 PID 1 是 s6 `/init`，必须以 root 启动才能跑 `usermod` + `chown -R /opt/data`
+- **交互式 `docker exec` 必须带 `-u hermes`**：镜像 `Config.User` 为 root，且 `docker exec` 绕过 entrypoint 的 `s6-setuidgid` 降权——不带 `-u` 会以 root 运行，往 `/opt/data` 写出 root 属主文件，hermes 服务用户随后无法读写
+- `hermes` 与 `hermes.compose bash` 均以 `-u hermes` 执行；唯一例外是 `hermes.postinst`（装包需要 root，故意为之，勿改）
 
 ### 数据持久化
 - 唯一数据卷：`./data:/opt/data`（容器内 `/opt/data` 由官方镜像固定）
