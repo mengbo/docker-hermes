@@ -36,11 +36,21 @@
 | `./hermes.compose restart` | 重启容器 |
 | `./hermes.compose status` | 查看容器状态 |
 | `./hermes.compose logs` | 查看日志（`-f` 持续跟踪） |
+| `./hermes.compose bash` | 进入容器交互 shell（hermes 用户） |
 | `./hermes.compose update` | 拉取新镜像并重建容器 |
 | `./hermes.compose postinst` | 手动运行 `./data/post-install.sh`（容器内 root） |
 | `./hermes.compose down` | 停止并移除容器（保留数据） |
 
-`./hermes <子命令>` 透传到容器内 `hermes` 二进制；进 shell 用 `docker exec -it hermes bash`。
+`./hermes <子命令>` 透传到容器内 `hermes` 二进制（以 hermes 用户执行）。
+
+进入容器 shell：
+
+```bash
+./hermes.compose bash                      # hermes 用户（日常查看 / 改配置）
+docker exec -it -u root hermes bash        # root 用户（临时装包、排查问题）
+```
+
+> ⚠️ root shell 里往 `/opt/data` 写文件会变成 root 属主，hermes 服务用户（`HERMES_UID`）可能无法读写；持久化装包请写进 `./data/post-install.sh`（见下文），root shell 仅作临时操作。
 
 ## 修改配置
 
@@ -49,7 +59,7 @@
 | 场景 | 操作 |
 |------|------|
 | 修改 Provider / API Key | `./hermes.setup` 重跑向导（可保留或覆盖已有配置） |
-| 改其他高级配置（model、温度等） | `docker exec -it hermes bash` 进入容器，执行 `hermes config` 交互式编辑 |
+| 改其他高级配置（model、温度等） | `./hermes.compose bash` 进入容器，执行 `hermes config` 交互式编辑 |
 | 修改 Dashboard 用户名/口令 / SECRET | 编辑 `.env` → `./hermes.compose up -d` 重建 |
 | 改 `TZ` | 编辑 `.env` → `./hermes.compose up -d` 重建 |
 | 启用 / 修改 API Server（`API_SERVER_*`） | 编辑 `.env` 与 `docker-compose.yml`（取消 8642 端口注释）→ `./hermes.compose up -d` 重建 |

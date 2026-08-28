@@ -34,6 +34,10 @@ logs() {
 	docker compose logs -f
 }
 
+bash() {
+	docker exec -it -u hermes hermes bash
+}
+
 update() {
 	docker compose pull
 	docker compose up -d
@@ -74,6 +78,9 @@ case "$1" in
 	logs)
 		logs
 		;;
+	bash)
+		bash
+		;;
 	update)
 		update
 		;;
@@ -84,6 +91,6 @@ case "$1" in
 		down
 		;;
 	*)
-		echo $"Usage: $0 {setup|up|start|stop|restart|status|logs|update|postinst|down}"
+		echo $"Usage: $0 {setup|up|start|stop|restart|status|logs|bash|update|postinst|down}"
 		exit 1
 esac
