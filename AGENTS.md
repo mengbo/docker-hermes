@@ -10,26 +10,31 @@
 
 ## `.env` 处理规则（高频踩坑）
 
-**核心原则：** `.env` 是用户私有，AI 助手**永远不要主动写它**——但**字段集要尽量与 `dot.env.example` 保持同步**。
+**核心原则：** 项目根目录 `.env` 是用户私有，AI 助手**永远不要主动写它**——但**字段集要尽量与 `dot.env.example` 保持同步**。
+
+**两个 `.env` 的分工（不要混）：**
+- **项目根目录 `.env`**：Docker Compose 读取，负责镜像、端口、`HERMES_DASHBOARD_BASIC_AUTH_*` 等容器环境变量。
+- `data/.env`（容器内 `/opt/data/.env`）：Hermes 运行时 home 的 `.env`，负责 API Key、平台凭据等。
+- Hermes 以 `override=True` 加载 `data/.env`，**同名变量会覆盖**项目根目录 `.env` 经 `docker-compose.yml` 注入的值。因此 `HERMES_DASHBOARD_BASIC_AUTH_*` 只放在项目根目录 `.env`，**禁止**在 `data/.env` 重复设置。
 
 **绝不可做的破坏性操作：**
-- `cp dot.env.example .env` 覆盖已有 `.env`（`.env` 一旦存在就是用户私有配置，任何覆盖都是数据丢失）
+- `cp dot.env.example .env` 覆盖已有项目根目录 `.env`（一旦存在就是用户私有配置，任何覆盖都是数据丢失）
 - `rm -f .env`（即便只是"清理测试文件"）
 - README / AGENTS.md / 帮助脚本里**禁止**写"先 `rm .env` 再 `cp dot.env.example .env`"这种破坏性建议
 
 **验证/调试流程：**
 1. 跑任何 compose 命令（`config` / `up -d` / `up`）**前先 `test -f .env`**
-2. `.env` 不存在 → **退出**，提示用户 `cp dot.env.example .env`，**不要**自动生成
-3. `.env` 存在 → 正常使用，不要再覆盖
+2. 项目根目录 `.env` 不存在 → **退出**，提示用户 `cp dot.env.example .env`，**不要**自动生成
+3. 项目根目录 `.env` 存在 → 正常使用，不要再覆盖
 
-**改 `dot.env.example` 时的 `.env` 同步规则（先 `diff dot.env.example .env || true` 看影响）：**
+**改 `dot.env.example` 时的项目根目录 `.env` 同步规则（先 `diff dot.env.example .env || true` 看影响）：**
 
 | 场景 | 处理 |
 |------|------|
-| `dot.env.example` 新增键，`.env` 没有 | **不要**自动追加；把新键列给用户，让用户决定是否填 |
-| `dot.env.example` 删除键 | 从 `.env` 中同步删除对应行（含注释行），保持字段集一致 |
-| `dot.env.example` 改值/改名 | 列给用户，**不**自动改 `.env` |
-| 敏感字段（`HERMES_DASHBOARD_BASIC_AUTH_*` / `API_SERVER_KEY` 等） | `.env` 当前值是用户真实配置，**绝对不要动**；只有用户**明确**说"换 SECRET/换 key"时才用 `openssl rand -hex 32` 或用户提供的新值 |
+| `dot.env.example` 新增键，项目根目录 `.env` 没有 | **不要**自动追加；把新键列给用户，让用户决定是否填 |
+| `dot.env.example` 删除键 | 从项目根目录 `.env` 中同步删除对应行（含注释行），保持字段集一致 |
+| `dot.env.example` 改值/改名 | 列给用户，**不**自动改项目根目录 `.env` |
+| 敏感字段（`HERMES_DASHBOARD_BASIC_AUTH_*` / `API_SERVER_KEY` 等） | 项目根目录 `.env` 当前值是用户真实配置，**绝对不要动**；只有用户**明确**说"换 SECRET/换 key"时才用 `openssl rand -hex 32` 或用户提供的新值 |
 
 ## 提交约定
 
@@ -57,11 +62,14 @@
   - `HERMES_DASHBOARD_BASIC_AUTH_USERNAME`
   - `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD`
   - `HERMES_DASHBOARD_BASIC_AUTH_SECRET`
-- **`HERMES_DASHBOARD_BASIC_AUTH_SECRET` 等高敏感值不允许在 `dot.env.example` 留可运行的默认值**——要么注释掉让 Docker 走 fallback 启动失败（fail-closed），要么改 `.env` 时**必须** `openssl rand -hex 32` 重写。占位串（如 `change-me-...`）等同于空口令，**不得**保留
+- 这三项由**项目根目录 `.env`** 提供，经 `docker-compose.yml` 的 `environment:` 注入容器
+- **禁止在 `data/.env` 重复设置这三项**：Hermes 加载 home `.env` 时 `override=True`，会覆盖容器环境变量，导致改了项目根目录 `.env` 却不生效
+- Webapp 与旧 Dashboard 共享同一套 Basic Auth，后续启用 Webapp 时不需要另设账号
+- **`HERMES_DASHBOARD_BASIC_AUTH_SECRET` 等高敏感值不允许在 `dot.env.example` 留可运行的默认值**——要么注释掉让 Docker 走 fallback 启动失败（fail-closed），要么改项目根目录 `.env` 时**必须** `openssl rand -hex 32` 重写。占位串（如 `change-me-...`）等同于空口令，**不得**保留
 
 ### API Server 默认关闭
 - `8642` 端口默认**不**在 `docker-compose.yml` 中暴露
-- 启用需用户手动解开 `.env` 与 `docker-compose.yml` 中的注释
+- 启用需用户手动解开项目根目录 `.env` 与 `docker-compose.yml` 中的注释
 - 不要主动"为了方便"默认开启，文档明确警告公网暴露风险
 
 ### 共享网络 `hermes-net`
@@ -79,7 +87,7 @@
 ### 数据目录所有权
 - 镜像内 `hermes` 用户默认 UID 10000
 - **`docker-compose.yml` 的 `environment:` 段固定注入 `HERMES_UID=${HERMES_UID:-1000}` / `HERMES_GID=${HERMES_GID:-1000}`**——这是必要的，原因是 `docker compose up -d` 不透传宿主 shell 环境且不支持 `-e` flag
-- 默认 1000:1000；用户在 `.env` 覆盖即可
+- 默认 1000:1000；用户在项目根目录 `.env` 覆盖即可
 - **不要**在 `docker-compose.yml` 加 `user:` 字段去指定 UID——镜像 PID 1 是 s6 `/init`，必须以 root 启动才能跑 `usermod` + `chown -R /opt/data`
 - **交互式 `docker exec` 必须带 `-u hermes`**：镜像 `Config.User` 为 root，且 `docker exec` 绕过 entrypoint 的 `s6-setuidgid` 降权——不带 `-u` 会以 root 运行，往 `/opt/data` 写出 root 属主文件，hermes 服务用户随后无法读写
 - `hermes` 与 `hermes.compose bash` 均以 `-u hermes` 执行；唯一例外是 `hermes.postinst`（装包需要 root，故意为之，勿改）
@@ -99,7 +107,7 @@
 
 ### 镜像源
 - 默认使用 DaoCloud 加速器：`m.daocloud.io/docker.io/nousresearch/hermes-agent:latest`
-- 通过 `.env` 中 `HERMES_IMAGE` 与 `HERMES_IMAGE_TAG` 覆盖
+- 通过项目根目录 `.env` 中 `HERMES_IMAGE` 与 `HERMES_IMAGE_TAG` 覆盖
 - **不要**在 `docker-compose.yml` 中硬编码镜像地址，必须用变量
 
 ### Shell 脚本风格
@@ -129,7 +137,7 @@
 
 修改后必须验证（操作细节详见 README.md）：
 
-1. **`.env` 存在性预检**：`test -f .env`，缺失则退出提示用户 `cp dot.env.example .env`
+1. **项目根目录 `.env` 存在性预检**：`test -f .env`，缺失则退出提示用户 `cp dot.env.example .env`
 2. **Compose 语法**（改了 compose 时）：`docker compose config` 无报错
 3. **脚本语法**（改了 shell 时）：
    ```bash
@@ -147,7 +155,12 @@
    ./hermes.compose logs --tail 20
    ./hermes.compose down
    ```
-   验证完成后**不**主动清理 `.env`（除非用户明确要求）。
+   验证完成后**不**主动清理项目根目录 `.env`（除非用户明确要求）。
+
+6. **认证来源**（改了 Dashboard/Webapp 凭据时）：
+   - `grep -n '^HERMES_DASHBOARD' data/.env` 应为空（不能有 home `.env` 覆盖）
+   - `docker exec -u hermes hermes printenv HERMES_DASHBOARD_BASIC_AUTH_USERNAME` 与项目根目录 `.env` 一致
+   - 用项目根目录 `.env` 的账号 POST `/auth/password-login` 返回 200
 
 ## 不做的事
 

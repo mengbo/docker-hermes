@@ -11,9 +11,9 @@
 ## 快速开始
 
 ```bash
-# 1. 首次跑会生成 .env 并提示你先修改 Dashboard 凭证
+# 1. 首次跑会生成项目根目录 .env 并提示你先修改 Dashboard 凭证
 ./hermes.setup
-# 编辑 .env，至少修改 Dashboard 用户名/口令（生产环境请务必修改）
+# 编辑项目根目录 .env，至少修改 Dashboard 用户名/口令（生产环境请务必修改）
 
 # 2. 再次跑会拉取镜像并启动容器内 setup 向导，配置 API Key
 ./hermes.setup
@@ -22,7 +22,14 @@
 ./hermes.compose up -d
 ```
 
-启动成功后用浏览器访问宿主机的 9119 端口（如 `http://localhost:9119` 或 `http://<本机IP>:9119`），用 `.env` 里配置的 Basic Auth 账号登录。
+启动成功后用浏览器访问宿主机的 9119 端口（如 `http://localhost:9119` 或 `http://<本机IP>:9119`），用项目根目录 `.env` 里配置的 Basic Auth 账号登录。
+
+> ℹ️ **两个 `.env` 的分工**
+>
+> - **项目根目录 `.env`**：Docker Compose 读取，负责镜像、端口、Dashboard 登录凭据等容器环境变量。
+> - `data/.env`（容器内 `/opt/data/.env`）：Hermes 运行时 home 的 `.env`，负责 API Key、平台凭据等。
+>
+> Hermes 加载 `data/.env` 时会覆盖容器环境变量。因此 `HERMES_DASHBOARD_BASIC_AUTH_*` 只放在项目根目录 `.env`，不要在 `data/.env` 重复设置；后续启用 Webapp 时也复用这套凭据。
 
 ## 常用命令
 
@@ -60,15 +67,15 @@ docker exec -it -u root hermes bash        # root 用户（临时装包、排查
 |------|------|
 | 修改 Provider / API Key | `./hermes.setup` 重跑向导（可保留或覆盖已有配置） |
 | 改其他高级配置（model、温度等） | `./hermes.compose bash` 进入容器，执行 `hermes config` 交互式编辑 |
-| 修改 Dashboard 用户名/口令 / SECRET | 编辑 `.env` → `./hermes.compose up -d` 重建 |
-| 改 `TZ` | 编辑 `.env` → `./hermes.compose up -d` 重建 |
-| 启用 / 修改 API Server（`API_SERVER_*`） | 编辑 `.env` 与 `docker-compose.yml`（取消 8642 端口注释）→ `./hermes.compose up -d` 重建 |
-| 改 `HERMES_UID` / `HERMES_GID` | 编辑 `.env` → `./hermes.compose up -d` 重建（让镜像 `stage2-hook` 跑 `chown`） |
-| 升级镜像版本（`HERMES_IMAGE` / `HERMES_IMAGE_TAG`） | 编辑 `.env` → `./hermes.compose update` |
+| 修改 Dashboard 用户名/口令 / SECRET | 编辑项目根目录 `.env` → `./hermes.compose up -d` 重建（确保 `data/.env` 没有同名变量） |
+| 改 `TZ` | 编辑项目根目录 `.env` → `./hermes.compose up -d` 重建 |
+| 启用 / 修改 API Server（`API_SERVER_*`） | 编辑项目根目录 `.env` 与 `docker-compose.yml`（取消 8642 端口注释）→ `./hermes.compose up -d` 重建 |
+| 改 `HERMES_UID` / `HERMES_GID` | 编辑项目根目录 `.env` → `./hermes.compose up -d` 重建（让镜像 `stage2-hook` 跑 `chown`） |
+| 升级镜像版本（`HERMES_IMAGE` / `HERMES_IMAGE_TAG`） | 编辑项目根目录 `.env` → `./hermes.compose update` |
 | 修改容器端口 / 资源限制 | 编辑 `docker-compose.yml` → `./hermes.compose up -d` 重建 |
 | 修改 `hermes.postinst` 行为 | 编辑 `./data/post-install.sh` → `./hermes.compose postinst` 立即重跑 |
 
-> 改 `.env` 后必须 `./hermes.compose up -d` 重建才会生效；唯一例外是改镜像版本，用 `./hermes.compose update`。
+> 改项目根目录 `.env` 后必须 `./hermes.compose up -d` 重建才会生效；唯一例外是改镜像版本，用 `./hermes.compose update`。改 `data/.env` 后执行 `./hermes.compose restart` 即可。
 
 ## 日志
 
@@ -123,7 +130,7 @@ Hermes 在 `gateway run` 模式下默认提供 OpenAI 兼容的 HTTP API（端�
 
 默认关闭以减少攻击面。启用步骤：
 
-1. 编辑 `.env`，取消以下注释并设置 `API_SERVER_KEY`：
+1. 编辑项目根目录 `.env`，取消以下注释并设置 `API_SERVER_KEY`：
    ```env
    API_SERVER_ENABLED=true
    API_SERVER_HOST=0.0.0.0
@@ -155,7 +162,7 @@ RUN apt-get update \
 USER hermes
 ```
 
-修改 `.env`：
+修改项目根目录 `.env`：
 
 ```env
 HERMES_IMAGE=<你的镜像名>
@@ -175,7 +182,7 @@ services:
 
 > ⚠️ **路径必须写绝对值**：`docker compose` 读取 yml 时**不展开 `~`**，写 `~/...` 会变成项目根下字面量目录。要么写绝对路径，要么确保 `HOME` 等变量已通过启动 shell 传入。
 
-> ⚠️ **可写挂载的 UID/GID**：容器内 hermes 进程以 `HERMES_UID`:`HERMES_GID`（默认 `1000:1000`）运行。宿主目录属主须与之匹配才能写入；不匹配时在宿主执行 `sudo chown -R 1000:1000 <宿主目录>`，或改 `.env` 的 `HERMES_UID`/`HERMES_GID` 对齐宿主用户。
+> ⚠️ **可写挂载的 UID/GID**：容器内 hermes 进程以 `HERMES_UID`:`HERMES_GID`（默认 `1000:1000`）运行。宿主目录属主须与之匹配才能写入；不匹配时在宿主执行 `sudo chown -R 1000:1000 <宿主目录>`，或改项目根目录 `.env` 的 `HERMES_UID`/`HERMES_GID` 对齐宿主用户。
 
 > ℹ️ **备份边界**：override 挂载的目录不在 `./data` 下，`./backup` 的 `cp -r ./data` **不会**覆盖它。这类宿主目录通常有自己的同步策略（Obsidian Sync / git / 云盘），不纳入本项目备份。
 
@@ -218,7 +225,17 @@ networks:
 
 常见原因：
 - 未运行 `./hermes.setup` 完成首次配置
-- `.env` 中 Dashboard 配置缺失或格式错误
+- 项目根目录 `.env` 中 Dashboard 配置缺失或格式错误
+
+### 登录账号不是项目根目录 `.env` 里配置的
+
+`data/.env` 的加载优先级高于容器环境变量。检查是否残留同名覆盖：
+
+```bash
+grep -n '^HERMES_DASHBOARD' data/.env
+```
+
+有输出说明 `/opt/data/.env` 覆盖了项目根目录 `.env`；删除这些行后执行 `./hermes.compose restart`。
 
 ### 端口冲突
 
