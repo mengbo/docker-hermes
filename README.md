@@ -68,6 +68,7 @@ docker exec -it -u root hermes bash        # root 用户（临时装包、排查
 | 修改 Provider / API Key | `./hermes.setup` 重跑向导（可保留或覆盖已有配置） |
 | 改其他高级配置（model、温度等） | `./hermes.compose bash` 进入容器，执行 `hermes config` 交互式编辑 |
 | 修改 Dashboard 用户名/口令 / SECRET | 编辑项目根目录 `.env` → `./hermes.compose up -d` 重建（确保 `data/.env` 没有同名变量） |
+| 启用 / 关闭 Webapp | `./hermes config set webapp.*` → `./hermes.compose up -d` 重建（详见下文“Webapp 与旧 Dashboard 并存”） |
 | 改 `TZ` | 编辑项目根目录 `.env` → `./hermes.compose up -d` 重建 |
 | 启用 / 修改 API Server（`API_SERVER_*`） | 编辑项目根目录 `.env` 与 `docker-compose.yml`（取消 8642 端口注释）→ `./hermes.compose up -d` 重建 |
 | 改 `HERMES_UID` / `HERMES_GID` | 编辑项目根目录 `.env` → `./hermes.compose up -d` 重建（让镜像 `stage2-hook` 跑 `chown`） |
@@ -76,6 +77,69 @@ docker exec -it -u root hermes bash        # root 用户（临时装包、排查
 | 修改 `hermes.postinst` 行为 | 编辑 `./data/post-install.sh` → `./hermes.compose postinst` 立即重跑 |
 
 > 改项目根目录 `.env` 后必须 `./hermes.compose up -d` 重建才会生效；唯一例外是改镜像版本，用 `./hermes.compose update`。改 `data/.env` 后执行 `./hermes.compose restart` 即可。
+
+## 可选：Webapp 与旧 Dashboard 并存
+
+上游已弃用旧 Web Dashboard（`HERMES_DASHBOARD=1`，端口 `9119`），替代界面是 gateway 提供的 Webapp（Hermes Desktop 的浏览器版）。本项目默认仍保留旧 Dashboard；可以先把 Webapp 开在 `9120`，与 `9119` 并存，验证后再决定是否切换。
+
+`docker-compose.yml` 已预留 `9120:9120` 端口映射。启用步骤：
+
+1. 打开 Webapp 并绑定容器内 `0.0.0.0:9120`：
+
+   ```bash
+   ./hermes config set webapp.enabled true
+   ./hermes config set webapp.host 0.0.0.0
+   ./hermes config set webapp.port 9120
+   ```
+
+2. 重建容器让 Webapp 监听器生效：
+
+   ```bash
+   ./hermes.compose up -d
+   ```
+
+3. 浏览器访问 `http://<本机IP>:9120`，使用与 `9119` Dashboard 相同的 Basic Auth 账号登录。
+
+4. 验证：
+
+   ```bash
+   docker exec -u hermes hermes hermes webapp --status
+   curl -s http://127.0.0.1:9120/api/status | jq '.auth_required, .auth_providers'
+   ```
+
+   预期 `Serving at http://127.0.0.1:9120`、`auth_required: true`、provider 含 `basic`。
+
+说明：
+
+- 两个界面共享 `HERMES_DASHBOARD_BASIC_AUTH_*`，不需要另设 Webapp 账号
+- 镜像已预构建 Webapp，不需要额外 build
+- `webapp.host` 在容器内必须是 `0.0.0.0`；`hermes webapp --status` 显示 `127.0.0.1` 是容器内回环视角，不代表宿主只能本机访问
+- 直连局域网 + Basic Auth 不需要 `webapp.public_url`；如果通过反向代理/隧道，或出现 Host/Origin 登录问题，再设置实际访问地址：
+
+  ```bash
+  ./hermes config set webapp.public_url "http://<实际访问地址>:9120"
+  ```
+
+- Webapp 是 Desktop 工作区，不是旧 Dashboard 的管理页；并存期间 `9119` 的 Config、Keys、Logs、Analytics、Cron 等页面仍然可用
+
+### 后续切换到 9119（可选）
+
+确认不再需要旧 Dashboard 管理页后：
+
+1. `./hermes config set webapp.port 9119`
+2. 从 `docker-compose.yml` 的 `environment:` 删除 `HERMES_DASHBOARD=...`，并删除 `"9120:9120"` 映射
+3. `./hermes.compose up -d`
+
+切换后 `9119` 由 Webapp 接管，旧 Dashboard 的页面不会出现在原地址；三项 `HERMES_DASHBOARD_BASIC_AUTH_*` 保留不变。
+
+### 回滚并存
+
+```bash
+./hermes config set webapp.enabled false
+./hermes.compose up -d
+```
+
+`docker-compose.yml` 的 `"9120:9120"` 可以保留（Webapp 关闭时不会监听），也可以删除。
 
 ## 日志
 
@@ -239,7 +303,7 @@ grep -n '^HERMES_DASHBOARD' data/.env
 
 ### 端口冲突
 
-编辑 `docker-compose.yml` 把 `"9119:9119"` 改成 `"9120:9119"`（或其他可用端口）。
+编辑 `docker-compose.yml` 把 `"9119:9119"` 改成 `"9121:9119"`（或其他可用端口）。注意 `9120` 已预留给 Webapp，不要把 Dashboard 改到 `9120`。
 
 ## 参考
 

@@ -5,13 +5,15 @@ services:
     restart: unless-stopped
     command: gateway run
     ports:
-      - "9119:9119"
+      - "9119:9119"   # 旧 Dashboard（弃用，并存过渡）
+      - "9120:9120"   # Webapp（Hermes Desktop 浏览器版）
     volumes:
       - ./data:/opt/data
     environment:
       - HERMES_UID=${HERMES_UID:-1000}
       - HERMES_GID=${HERMES_GID:-1000}
       - TZ=${TZ:-Asia/Shanghai}
+      # 旧 Dashboard（弃用）；Webapp 由 data/config.yaml 的 webapp: 段控制
       - HERMES_DASHBOARD=${HERMES_DASHBOARD:-1}
       # 登录凭据来自项目根目录 .env；data/.env 里的同名变量会覆盖这里的值
       - HERMES_DASHBOARD_BASIC_AUTH_USERNAME=${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:-admin}

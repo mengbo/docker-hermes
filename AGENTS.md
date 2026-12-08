@@ -47,8 +47,8 @@
 
 `docker-hermes` 是 [nousresearch/hermes-agent](https://hub.docker.com/r/nousresearch/hermes-agent) 官方镜像的本地 Docker 部署壳子。它**不打包 Hermes 应用本身**，只提供：
 
-- `docker-compose.yml`：容器编排（gateway 模式 + 可选 Dashboard）
-- `dot.env.example`：配置模板（镜像源、Dashboard 鉴权、API Server）
+- `docker-compose.yml`：容器编排（gateway 模式 + 可选 Dashboard/Webapp）
+- `dot.env.example`：配置模板（镜像源、Dashboard/Webapp 鉴权、API Server）
 - 四个 shell 脚本：`hermes` / `hermes.compose` / `hermes.setup` / `hermes.postinst`，封装 `docker compose` 与容器操作
 - `./data`：通过卷挂载持久化 Hermes 运行时数据（`/opt/data`）
 
@@ -56,7 +56,7 @@
 
 ## 关键约束
 
-### Dashboard 鉴权
+### Dashboard/Webapp 鉴权
 - 官方硬性要求：非 loopback 绑定 + 无 `DashboardAuthProvider` = 启动失败
 - 项目默认配置 Basic Auth provider，**任何修改都不得移除这三项环境变量**：
   - `HERMES_DASHBOARD_BASIC_AUTH_USERNAME`
@@ -66,6 +66,16 @@
 - **禁止在 `data/.env` 重复设置这三项**：Hermes 加载 home `.env` 时 `override=True`，会覆盖容器环境变量，导致改了项目根目录 `.env` 却不生效
 - Webapp 与旧 Dashboard 共享同一套 Basic Auth，后续启用 Webapp 时不需要另设账号
 - **`HERMES_DASHBOARD_BASIC_AUTH_SECRET` 等高敏感值不允许在 `dot.env.example` 留可运行的默认值**——要么注释掉让 Docker 走 fallback 启动失败（fail-closed），要么改项目根目录 `.env` 时**必须** `openssl rand -hex 32` 重写。占位串（如 `change-me-...`）等同于空口令，**不得**保留
+
+### Webapp 与旧 Dashboard 并存
+- `9119`：旧 Dashboard，由 `HERMES_DASHBOARD=1` 激活，是镜像声明的 s6 slot
+- `9120`：Webapp，由 `data/config.yaml` 的 `webapp:` 段控制（`enabled` / `host` / `port`），**不是环境变量**
+- 同一容器并存是官方支持的拓扑；两者共享上面的 Basic Auth，不需要另设账号
+- `webapp.host` 在容器内必须为 `0.0.0.0`；镜像已预构建 Webapp，不需要额外 build
+- `docker-compose.yml` 预留 `"9120:9120"`；`webapp.enabled: false` 时不会监听
+- 切换到 `9119`：设 `webapp.port: 9119`，从 `docker-compose.yml` 删除 `HERMES_DASHBOARD` 和 `"9120:9120"`，重建容器。旧 Dashboard 管理页随之消失
+- **不要**用 `hermes gateway migrate --backends --apply` 自动迁移：dashboard 是镜像声明的 s6 slot，命令会退出 6，只能手工改 compose + config
+- 迁移时只删除 `HERMES_DASHBOARD`，三项 `HERMES_DASHBOARD_BASIC_AUTH_*` 必须保留
 
 ### API Server 默认关闭
 - `8642` 端口默认**不**在 `docker-compose.yml` 中暴露
@@ -162,6 +172,11 @@
    - `docker exec -u hermes hermes printenv HERMES_DASHBOARD_BASIC_AUTH_USERNAME` 与项目根目录 `.env` 一致
    - 用项目根目录 `.env` 的账号 POST `/auth/password-login` 返回 200
 
+7. **Webapp 并存**（改了 compose 端口或 `webapp` 配置时）：
+   - `docker exec -u hermes hermes hermes webapp --status` 显示 serving
+   - `curl -s http://127.0.0.1:9120/api/status | jq '.auth_required, .auth_providers'` 为 `true` + `basic`
+   - `9119` 与 `9120` 的 `/auth/password-login` 都应返回 200
+
 ## 不做的事
 
 - **不**主动添加 LICENSE 文件（参考 `docker-mysql` 风格保持无 LICENSE）
@@ -180,5 +195,6 @@
 | 调整资源限制默认值 | `docker-compose.yml`、`README.md` 相关章节 |
 | 切换默认镜像源 | `dot.env.example`、`README.md` 前置章节 |
 | 升级官方镜像相关注意事项 | `README.md` 升级章节、`AGENTS.md` 约束 |
+| 启用 / 切换 Webapp | `docker-compose.yml`（`ports`）、运行时 `data/config.yaml`（`webapp:` 段）、`README.md`、`AGENTS.md` |
 | 让 hermes 接入其他 sidecar 服务 | `docker-compose.yml`（`networks:` 段）、`README.md` |
 | 改 post-install 默认实现 | `scripts/post-install.sh`（**新**默认仅从此改）；已有 `./data/post-install.sh` 由用户自管，**不要**覆盖 |
