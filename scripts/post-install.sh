@@ -28,6 +28,9 @@ set -e
 # 用文件是否已复制到 /usr/local/share/ca-certificates/ 作为幂等依据，
 # 因为 /etc/ca-certificates.conf 不会列出 local 目录下的证书。
 # 把下面示例里的 <your-cert> 替换成你的真实证书文件名（去掉 .crt 后缀）。
+# ⚠️ 如果 Hermes / uv 需要在容器内联网下载依赖，还需容器级设置
+#    UV_NATIVE_TLS=1 与 SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt，
+#    不要把这两个变量放 data/.env；详见 README「使用自定义 CA」。
 #
 # CERT_NAME=<your-cert>
 # if [ -f "/opt/data/${CERT_NAME}.crt" ] \

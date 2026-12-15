@@ -107,6 +107,12 @@
 - `./data` 已在 `.gitignore` 中，**永远不要**提交任何子目录内容
 - 用户级 Hermes 配置（API Key、profile、记忆、session）由 `./hermes.setup` 在容器内写入 `./data/.env`
 
+### 自定义 CA 与 uv TLS
+- 自定义 CA 由 `./data/post-install.sh` 注册（`scripts/post-install.sh` 只是模板示例）
+- `uv` 默认使用内置 CA，不信任自定义 CA；升级后首次依赖同步需要容器级 `UV_NATIVE_TLS=1` + `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`
+- 这两个变量**禁止**放 `data/.env`（首次依赖同步可能早于 Hermes 加载它），只能经 compose / 用户私有 `docker-compose.override.yml` 注入
+- `docker-compose.override.yml` 已 gitignore：**不要**主动改它或纳入版本管理；用户操作步骤见 README「使用自定义 CA」
+
 ### 本地备份目录 `./backup`
 - `./backup/` 已在 `.gitignore` 中，**与 `./data/` 同样完全不上库**（仅本地磁盘独享）
 - 用途：手动快照 `./data/`，避免误操作后无法回滚
@@ -198,3 +204,4 @@
 | 启用 / 切换 Webapp | `docker-compose.yml`（`ports`）、运行时 `data/config.yaml`（`webapp:` 段）、`README.md`、`AGENTS.md` |
 | 让 hermes 接入其他 sidecar 服务 | `docker-compose.yml`（`networks:` 段）、`README.md` |
 | 改 post-install 默认实现 | `scripts/post-install.sh`（**新**默认仅从此改）；已有 `./data/post-install.sh` 由用户自管，**不要**覆盖 |
+| 自定义 CA / 内网代理 TLS 问题 | `README.md`「使用自定义 CA」、`AGENTS.md`「自定义 CA 与 uv TLS」 |

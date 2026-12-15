@@ -75,6 +75,7 @@ docker exec -it -u root hermes bash        # root 用户（临时装包、排查
 | 升级镜像版本（`HERMES_IMAGE` / `HERMES_IMAGE_TAG`） | 编辑项目根目录 `.env` → `./hermes.compose update` |
 | 修改容器端口 / 资源限制 | 编辑 `docker-compose.yml` → `./hermes.compose up -d` 重建 |
 | 修改 `hermes.postinst` 行为 | 编辑 `./data/post-install.sh` → `./hermes.compose postinst` 立即重跑 |
+| 使用自定义 CA / 内网代理 | 在 `./data/post-install.sh` 注册证书，并在 `docker-compose.override.yml` 注入 `UV_NATIVE_TLS=1` + `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` → `./hermes.compose up -d` 重建 |
 
 > 改项目根目录 `.env` 后必须 `./hermes.compose up -d` 重建才会生效；唯一例外是改镜像版本，用 `./hermes.compose update`。改 `data/.env` 后执行 `./hermes.compose restart` 即可。
 
@@ -179,6 +180,22 @@ fi
 ```
 
 若想恢复默认脚本：`cp scripts/post-install.sh ./data/post-install.sh`。
+
+### 使用自定义 CA（内网 / 代理）
+
+如果环境使用自定义 CA（如内网代理或自签证书），除了在 `./data/post-install.sh` 中把证书注册进系统 CA（示例见 `scripts/post-install.sh`），还需要让容器的 `uv` 使用系统 TLS / CA bundle，否则升级后 Hermes 首次依赖同步下载时会报 `UnknownIssuer`。
+
+在 `docker-compose.override.yml`（已加入 `.gitignore`）的 `environment` 中注入：
+
+```yaml
+services:
+  hermes:
+    environment:
+      - UV_NATIVE_TLS=1
+      - SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+```
+
+> ⚠️ 这两个变量必须放在 compose 容器环境里，**不要**放在 `data/.env`（升级后首次依赖同步可能早于 Hermes 加载 `data/.env`）。改完执行 `./hermes.compose up -d` 重建生效；升级请坚持用 `./hermes.compose update`，确保 `post-install.sh` 注册 CA。
 
 ## 清理
 
